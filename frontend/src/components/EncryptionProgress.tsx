@@ -8,30 +8,31 @@ interface Step {
 
 interface EncryptionProgressProps {
   isEncrypting: boolean;
+  isConfirmed?: boolean; // Transaction confirmed on blockchain
   onComplete?: () => void;
 }
 
-export function EncryptionProgress({ isEncrypting, onComplete }: EncryptionProgressProps) {
+export function EncryptionProgress({ isEncrypting, isConfirmed, onComplete }: EncryptionProgressProps) {
   const [steps, setSteps] = useState<Step[]>([
     { id: '1', label: 'Initializing FHE SDK...', status: 'pending' },
-    { id: '2', label: 'Splitting text into chunks...', status: 'pending' },
-    { id: '3', label: 'Encrypting data...', status: 'pending' },
-    { id: '4', label: 'Preparing for blockchain...', status: 'pending' },
+    { id: '2', label: 'Encrypting data...', status: 'pending' },
+    { id: '3', label: 'Submitting to blockchain...', status: 'pending' },
+    { id: '4', label: 'Waiting for confirmation...', status: 'pending' },
   ]);
 
   useEffect(() => {
     if (!isEncrypting) {
       setSteps([
         { id: '1', label: 'Initializing FHE SDK...', status: 'pending' },
-        { id: '2', label: 'Splitting text into chunks...', status: 'pending' },
-        { id: '3', label: 'Encrypting data...', status: 'pending' },
-        { id: '4', label: 'Preparing for blockchain...', status: 'pending' },
+        { id: '2', label: 'Encrypting data...', status: 'pending' },
+        { id: '3', label: 'Submitting to blockchain...', status: 'pending' },
+        { id: '4', label: 'Waiting for confirmation...', status: 'pending' },
       ]);
       return;
     }
 
-    // Simulate step progression
-    const timings = [0, 500, 1000, 1500];
+    // Simulate step progression - stop at step 3 (blockchain submission)
+    const timings = [0, 800, 1600];
     
     timings.forEach((delay, index) => {
       setTimeout(() => {
@@ -40,16 +41,19 @@ export function EncryptionProgress({ isEncrypting, onComplete }: EncryptionProgr
           if (i === index) return { ...step, status: 'active' };
           return step;
         }));
-
-        if (index === timings.length - 1) {
-          setTimeout(() => {
-            setSteps(prev => prev.map(step => ({ ...step, status: 'complete' })));
-            onComplete?.();
-          }, 500);
-        }
       }, delay);
     });
-  }, [isEncrypting, onComplete]);
+  }, [isEncrypting]);
+
+  // Handle transaction confirmation
+  useEffect(() => {
+    if (isConfirmed) {
+      setSteps(prev => prev.map(step => ({ ...step, status: 'complete' })));
+      setTimeout(() => {
+        onComplete?.();
+      }, 1000);
+    }
+  }, [isConfirmed, onComplete]);
 
   if (!isEncrypting && steps.every(s => s.status === 'pending')) {
     return null;
@@ -127,9 +131,10 @@ export function DecryptionProgress({ isDecrypting, onComplete }: DecryptionProgr
     { id: '3', label: 'Sending to Zama relayer...', status: 'pending' },
     { id: '4', label: 'Decrypting content...', status: 'pending' },
   ]);
+  const [hasStarted, setHasStarted] = useState(false);
 
   useEffect(() => {
-    if (!isDecrypting) {
+    if (!isDecrypting && !hasStarted) {
       setSteps([
         { id: '1', label: 'Fetching encrypted data...', status: 'pending' },
         { id: '2', label: 'Requesting wallet signature...', status: 'pending' },
@@ -139,25 +144,27 @@ export function DecryptionProgress({ isDecrypting, onComplete }: DecryptionProgr
       return;
     }
 
-    const timings = [0, 600, 1200, 1800];
-    
-    timings.forEach((delay, index) => {
-      setTimeout(() => {
-        setSteps(prev => prev.map((step, i) => {
-          if (i < index) return { ...step, status: 'complete' };
-          if (i === index) return { ...step, status: 'active' };
-          return step;
-        }));
+    if (isDecrypting && !hasStarted) {
+      setHasStarted(true);
+      const timings = [0, 600, 1200, 1800];
+      
+      timings.forEach((delay, index) => {
+        setTimeout(() => {
+          setSteps(prev => prev.map((step, i) => {
+            if (i < index) return { ...step, status: 'complete' };
+            if (i === index) return { ...step, status: 'active' };
+            return step;
+          }));
+        }, delay);
+      });
+    }
 
-        if (index === timings.length - 1) {
-          setTimeout(() => {
-            setSteps(prev => prev.map(step => ({ ...step, status: 'complete' })));
-            onComplete?.();
-          }, 500);
-        }
-      }, delay);
-    });
-  }, [isDecrypting, onComplete]);
+    // When decryption finishes, complete all steps
+    if (!isDecrypting && hasStarted) {
+      setSteps(prev => prev.map(step => ({ ...step, status: 'complete' })));
+      setHasStarted(false);
+    }
+  }, [isDecrypting, hasStarted]);
 
   if (!isDecrypting && steps.every(s => s.status === 'pending')) {
     return null;
